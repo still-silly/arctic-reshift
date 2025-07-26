@@ -1,6 +1,6 @@
 use gumdrop::Options;
 use indicatif::ProgressBar;
-use log::{LevelFilter, error, info};
+use log::{LevelFilter, info};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs::File;
@@ -106,7 +106,7 @@ pub struct RedditPostArchive {
     pub pinned: bool,
     pub locked: bool,
     pub distinguished: Option<String>,
-    pub created_utc: i64,
+    pub created_utc: f64,
     pub comments: Vec<RedditCommentArchive>,
 }
 
@@ -122,7 +122,7 @@ pub struct RedditCommentArchive {
     pub body: String,
     pub is_submitter: bool,
     pub distinguished: Option<String>,
-    pub created_utc: i64,
+    pub created_utc: f64,
     pub parent_id: String,
     pub replies: Vec<RedditCommentArchive>, // Recursively nested replies
 }
@@ -236,7 +236,7 @@ fn main() -> std::io::Result<()> {
                 pinned: orig_post.stickied,
                 locked: orig_post.quarantine.unwrap_or(false),
                 distinguished: orig_post.distinguished,
-                created_utc: orig_post.created_utc,
+                created_utc: orig_post.created_utc as f64,
                 comments: Vec::new(),
             };
 
@@ -260,6 +260,8 @@ fn main() -> std::io::Result<()> {
                 let json_data = serde_json::to_string_pretty(&new_post).unwrap();
                 let mut file = File::create(output_file_path).unwrap();
                 file.write_all(json_data.as_bytes()).unwrap();
+            } else {
+                info!("Skipping {}", output_file_path.display());
             }
         }
     }
@@ -282,7 +284,7 @@ fn build_comment_tree(
         body: comment.body.to_owned(),
         is_submitter: false,
         distinguished: comment.distinguished.to_owned(),
-        created_utc: comment.created_utc,
+        created_utc: comment.created_utc as f64,
         parent_id: comment.parent_id.to_owned(),
         replies: Vec::new(),
     };
