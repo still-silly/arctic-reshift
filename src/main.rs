@@ -1,57 +1,79 @@
 use gumdrop::Options;
 use indicatif::ProgressBar;
 use log::{LevelFilter, info, warn};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    T: Default + Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+fn deserialize_null_deleted<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_else(default_deleted))
+}
+
+fn deserialize_null_ratio<'de, D>(deserializer: D) -> Result<f32, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(Option::<f32>::deserialize(deserializer)?.unwrap_or_else(default_ratio))
+}
 
 #[derive(Debug, Deserialize)]
 pub struct RedditComment {
     #[serde(default)]
     pub archived: Option<bool>,
-    #[serde(default = "default_deleted")]
+    #[serde(default = "default_deleted", deserialize_with = "deserialize_null_deleted")]
     pub author: String,
     #[serde(default)]
     pub author_flair_css_class: Option<String>,
     #[serde(default)]
     pub author_flair_text: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub body: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub controversiality: i64,
     pub created_utc: f64,
     #[serde(default)]
     pub distinguished: Option<String>,
     #[serde(default)]
     pub downs: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub edited: EditedField,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub gilded: i64,
     pub id: String,
     #[serde(default)]
     pub is_submitter: Option<bool>,
     pub link_id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: String,
     pub parent_id: String,
     #[serde(default)]
     pub removal_reason: Option<String>,
     #[serde(default)]
     pub retrieved_on: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub score: i32,
     #[serde(default)]
     pub score_hidden: Option<bool>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub stickied: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub subreddit: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub subreddit_id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub ups: i64,
     #[serde(default)]
     pub permalink: Option<String>,
@@ -74,7 +96,7 @@ pub enum EditedField {
 pub struct RedditPost {
     #[serde(default)]
     pub archived: Option<bool>,
-    #[serde(default = "default_deleted")]
+    #[serde(default = "default_deleted", deserialize_with = "deserialize_null_deleted")]
     pub author: String,
     #[serde(default)]
     pub author_flair_css_class: Option<String>,
@@ -89,7 +111,7 @@ pub struct RedditPost {
     pub domain: Option<String>,
     #[serde(default)]
     pub downs: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub edited: EditedField,
     #[serde(default)]
     pub from: Option<String>,
@@ -97,12 +119,12 @@ pub struct RedditPost {
     pub from_id: Option<String>,
     #[serde(default)]
     pub from_kind: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub gilded: i64,
     #[serde(default)]
     pub hide_score: Option<bool>,
     pub id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub is_self: bool,
     #[serde(default)]
     pub link_flair_css_class: Option<String>,
@@ -112,13 +134,13 @@ pub struct RedditPost {
     pub locked: Option<bool>,
     #[serde(default)]
     pub media: Option<serde_json::Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub media_embed: HashMap<String, serde_json::Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub num_comments: i32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub over_18: bool,
     pub permalink: String,
     #[serde(default)]
@@ -127,31 +149,31 @@ pub struct RedditPost {
     pub retrieved_on: Option<i64>,
     #[serde(default)]
     pub saved: Option<bool>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub score: i32,
     #[serde(default)]
     pub secure_media: Option<serde_json::Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub secure_media_embed: HashMap<String, serde_json::Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub selftext: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub spoiler: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub stickied: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub subreddit: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub subreddit_id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub thumbnail: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub title: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub ups: i64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub url: String,
-    #[serde(default = "default_ratio")]
+    #[serde(default = "default_ratio", deserialize_with = "deserialize_null_ratio")]
     pub upvote_ratio: f32,
 }
 
@@ -381,11 +403,7 @@ fn write_json_atomic(path: &Path, post: &RedditPostArchive) -> std::io::Result<(
     let json_data = serde_json::to_string_pretty(post)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     let tmp_path = path.with_extension("json.tmp");
-    {
-        let mut file = File::create(&tmp_path)?;
-        file.write_all(json_data.as_bytes())?;
-        file.sync_all()?;
-    }
+    fs::write(&tmp_path, json_data.as_bytes())?;
     fs::rename(&tmp_path, path)?;
     Ok(())
 }
@@ -433,10 +451,11 @@ mod tests {
 
     #[test]
     fn parses_minimal_arctic_shift_post_and_comment() {
-        let post_line = r#"{"id":"abc12","author":"alice","created_utc":1700000000,"permalink":"/r/test/comments/abc12/hi/","title":"Hi","selftext":"Body","url":"https://example.com","score":5,"num_comments":1,"over_18":true,"spoiler":false,"stickied":false,"locked":true}"#;
+        let post_line = r#"{"id":"abc12","author":"alice","created_utc":1700000000,"permalink":"/r/test/comments/abc12/hi/","title":"Hi","selftext":"Body","url":"https://example.com","thumbnail":null,"score":5,"num_comments":1,"over_18":true,"spoiler":false,"stickied":false,"locked":true}"#;
         let post: RedditPost = serde_json::from_str(post_line).unwrap();
         assert_eq!(post.id, "abc12");
         assert_eq!(post.locked, Some(true));
+        assert_eq!(post.thumbnail, "");
 
         let comment_line = r#"{"id":"c1","author":"alice","body":"op reply","created_utc":1700000010,"link_id":"t3_abc12","parent_id":"t3_abc12","score":2,"subreddit":"test"}"#;
         let comment: RedditComment = serde_json::from_str(comment_line).unwrap();
