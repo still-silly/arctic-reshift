@@ -1,93 +1,164 @@
 use gumdrop::Options;
 use indicatif::ProgressBar;
-use log::{LevelFilter, info};
+use log::{LevelFilter, info, warn};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-// Source format structs
 #[derive(Debug, Deserialize)]
 pub struct RedditComment {
+    #[serde(default)]
     pub archived: Option<bool>,
+    #[serde(default = "default_deleted")]
     pub author: String,
+    #[serde(default)]
     pub author_flair_css_class: Option<String>,
+    #[serde(default)]
     pub author_flair_text: Option<String>,
+    #[serde(default)]
     pub body: String,
+    #[serde(default)]
     pub controversiality: i64,
-    pub created_utc: i64,
+    pub created_utc: f64,
+    #[serde(default)]
     pub distinguished: Option<String>,
+    #[serde(default)]
     pub downs: Option<i64>,
+    #[serde(default)]
     pub edited: EditedField,
+    #[serde(default)]
     pub gilded: i64,
     pub id: String,
+    #[serde(default)]
+    pub is_submitter: Option<bool>,
     pub link_id: String,
+    #[serde(default)]
     pub name: String,
     pub parent_id: String,
+    #[serde(default)]
     pub removal_reason: Option<String>,
+    #[serde(default)]
     pub retrieved_on: Option<i64>,
+    #[serde(default)]
     pub score: i32,
+    #[serde(default)]
     pub score_hidden: Option<bool>,
+    #[serde(default)]
+    pub stickied: bool,
+    #[serde(default)]
     pub subreddit: String,
+    #[serde(default)]
     pub subreddit_id: String,
+    #[serde(default)]
     pub ups: i64,
-    pub permalink: Option<String>, // This may be absent in some dumps
+    #[serde(default)]
+    pub permalink: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Serialize, Clone, Copy)]
+fn default_deleted() -> String {
+    "[deleted]".to_owned()
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Copy, Default)]
 #[serde(untagged)]
 pub enum EditedField {
+    #[default]
+    None,
     Bool(bool),
-    Timestamp(i64),
+    Timestamp(f64),
 }
 
 #[derive(Debug, Deserialize)]
 pub struct RedditPost {
+    #[serde(default)]
     pub archived: Option<bool>,
+    #[serde(default = "default_deleted")]
     pub author: String,
+    #[serde(default)]
     pub author_flair_css_class: Option<String>,
+    #[serde(default)]
     pub author_flair_text: Option<String>,
-    pub created: Option<i64>,
-    pub created_utc: i64,
+    #[serde(default)]
+    pub created: Option<f64>,
+    pub created_utc: f64,
+    #[serde(default)]
     pub distinguished: Option<String>,
+    #[serde(default)]
     pub domain: Option<String>,
+    #[serde(default)]
     pub downs: Option<i64>,
+    #[serde(default)]
     pub edited: EditedField,
+    #[serde(default)]
     pub from: Option<String>,
+    #[serde(default)]
     pub from_id: Option<String>,
+    #[serde(default)]
     pub from_kind: Option<String>,
+    #[serde(default)]
     pub gilded: i64,
+    #[serde(default)]
     pub hide_score: Option<bool>,
     pub id: String,
+    #[serde(default)]
     pub is_self: bool,
+    #[serde(default)]
     pub link_flair_css_class: Option<String>,
+    #[serde(default)]
     pub link_flair_text: Option<String>,
-    pub media: Option<serde_json::Value>, // can be null or an object
-    pub media_embed: HashMap<String, serde_json::Value>, // usually an object, may be empty
+    #[serde(default)]
+    pub locked: Option<bool>,
+    #[serde(default)]
+    pub media: Option<serde_json::Value>,
+    #[serde(default)]
+    pub media_embed: HashMap<String, serde_json::Value>,
+    #[serde(default)]
     pub name: String,
+    #[serde(default)]
     pub num_comments: i32,
+    #[serde(default)]
     pub over_18: bool,
     pub permalink: String,
+    #[serde(default)]
     pub quarantine: Option<bool>,
+    #[serde(default)]
     pub retrieved_on: Option<i64>,
+    #[serde(default)]
     pub saved: Option<bool>,
+    #[serde(default)]
     pub score: i32,
-    pub secure_media: Option<serde_json::Value>, // nullable or object
-    pub secure_media_embed: HashMap<String, serde_json::Value>, // usually an object, may be empty
+    #[serde(default)]
+    pub secure_media: Option<serde_json::Value>,
+    #[serde(default)]
+    pub secure_media_embed: HashMap<String, serde_json::Value>,
+    #[serde(default)]
     pub selftext: String,
+    #[serde(default)]
     pub spoiler: bool,
+    #[serde(default)]
     pub stickied: bool,
+    #[serde(default)]
     pub subreddit: String,
+    #[serde(default)]
     pub subreddit_id: String,
+    #[serde(default)]
     pub thumbnail: String,
+    #[serde(default)]
     pub title: String,
+    #[serde(default)]
     pub ups: i64,
+    #[serde(default)]
     pub url: String,
+    #[serde(default = "default_ratio")]
     pub upvote_ratio: f32,
 }
 
-// Target format structs
+fn default_ratio() -> f32 {
+    1.0
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct RedditPostArchive {
     pub title: String,
@@ -124,7 +195,7 @@ pub struct RedditCommentArchive {
     pub distinguished: Option<String>,
     pub created_utc: f64,
     pub parent_id: String,
-    pub replies: Vec<RedditCommentArchive>, // Recursively nested replies
+    pub replies: Vec<RedditCommentArchive>,
 }
 
 #[derive(Debug, Options)]
@@ -163,7 +234,6 @@ fn main() -> std::io::Result<()> {
     let opts = CommandOptions::parse_args_default_or_exit();
 
     let mut builder = env_logger::Builder::new();
-
     if opts.verbose {
         builder.filter_level(LevelFilter::Debug);
     } else {
@@ -172,128 +242,207 @@ fn main() -> std::io::Result<()> {
     builder.init();
 
     if let Some(Command::Convert(ref convert_options)) = opts.command {
-        info!("Loading comment archive...");
+        fs::create_dir_all(&convert_options.output_path)?;
 
-        let mut comments: HashMap<String, Vec<RedditComment>> = HashMap::new(); // Key is comments parent_id, thus a Vec to allow duplicates
+        info!("Loading comment archive...");
+        let mut comments: HashMap<String, Vec<RedditComment>> = HashMap::new();
+        let mut malformed_comments = 0usize;
         let file = File::open(&convert_options.comment_jsonl_path)?;
         let reader = BufReader::new(file);
 
-        for line in reader.lines() {
+        for (index, line) in reader.lines().enumerate() {
             let line = line?;
-            let parsed: RedditComment = serde_json::from_str(&line).unwrap();
-
-            comments
-                .entry(
-                    parsed
+            if line.trim().is_empty() {
+                continue;
+            }
+            match serde_json::from_str::<RedditComment>(&line) {
+                Ok(parsed) => {
+                    let parent_key = parsed
                         .parent_id
                         .split('_')
                         .next_back()
                         .unwrap_or(&parsed.parent_id)
-                        .to_owned(),
-                )
-                .or_default()
-                .push(parsed);
+                        .to_owned();
+                    comments.entry(parent_key).or_default().push(parsed);
+                }
+                Err(err) => {
+                    malformed_comments += 1;
+                    warn!(
+                        "Skipping malformed comment on line {}: {}",
+                        index + 1,
+                        err
+                    );
+                }
+            }
+        }
+
+        // Sort sibling comments deterministically by creation timestamp then ID.
+        for children in comments.values_mut() {
+            children.sort_by(|a, b| {
+                a.created_utc
+                    .total_cmp(&b.created_utc)
+                    .then_with(|| a.id.cmp(&b.id))
+            });
         }
 
         info!("Loading post archive...");
-
-        let mut posts: HashMap<String, RedditPost> = HashMap::new(); // Key is post_id
+        let mut posts: HashMap<String, RedditPost> = HashMap::new();
+        let mut malformed_posts = 0usize;
         let file = File::open(&convert_options.post_jsonl_path)?;
         let reader = BufReader::new(file);
 
         for (index, line) in reader.lines().enumerate() {
             let line = line?;
+            if line.trim().is_empty() {
+                continue;
+            }
             match serde_json::from_str::<RedditPost>(&line) {
-                Ok(parsed) => posts.insert(parsed.id.clone(), parsed),
-                Err(e) => {
-                    panic!("Failed to deserialize on jsonl line {}: {e}", index + 1)
+                Ok(parsed) => {
+                    posts.insert(parsed.id.clone(), parsed);
                 }
-            };
+                Err(err) => {
+                    malformed_posts += 1;
+                    warn!("Skipping malformed post on line {}: {}", index + 1, err);
+                }
+            }
         }
 
         let post_count = posts.len();
-
         let pb = ProgressBar::new(post_count as u64);
+        info!(
+            "Generating {} post archives (skipped {} malformed posts, {} malformed comments)...",
+            post_count, malformed_posts, malformed_comments
+        );
 
-        info!("Generating {post_count} post archives...");
+        let mut written = 0usize;
+        let mut skipped = 0usize;
 
-        for post in posts {
-            let orig_post = post.1;
+        for (_, orig_post) in posts {
+            let post_id = orig_post.id.clone();
+            let post_author = orig_post.author.clone();
+            let mut output_file_path = convert_options.output_path.clone();
+            output_file_path.push(&post_id);
+            output_file_path.set_extension("json");
+
+            if output_file_path.exists() && !convert_options.overwrite_existing {
+                skipped += 1;
+                pb.inc(1);
+                continue;
+            }
+
             let mut new_post = RedditPostArchive {
                 title: orig_post.title,
-                name: orig_post.name,
+                name: if orig_post.name.is_empty() {
+                    format!("t3_{post_id}")
+                } else {
+                    orig_post.name
+                },
                 url: orig_post.url,
                 selftext: orig_post.selftext,
                 score: orig_post.score,
                 upvote_ratio: orig_post.upvote_ratio,
                 permalink: orig_post.permalink,
-                id: orig_post.id,
-                author: orig_post.author,
+                id: post_id.clone(),
+                author: post_author.clone(),
                 link_flair_text: orig_post.link_flair_text,
                 num_comments: orig_post.num_comments,
                 over_18: orig_post.over_18,
                 spoiler: orig_post.spoiler,
                 pinned: orig_post.stickied,
-                locked: orig_post.quarantine.unwrap_or(false),
+                locked: orig_post
+                    .locked
+                    .unwrap_or_else(|| orig_post.quarantine.unwrap_or(false)),
                 distinguished: orig_post.distinguished,
-                created_utc: orig_post.created_utc as f64,
+                created_utc: orig_post.created_utc,
                 comments: Vec::new(),
             };
 
-            let new_post_id = new_post.id.clone();
-
-            if let Some(top_level_comments) = comments.get(&new_post_id) {
+            if let Some(top_level_comments) = comments.get(&post_id) {
                 for comment in top_level_comments {
                     new_post
                         .comments
-                        .push(build_comment_tree(&comments, comment));
+                        .push(build_comment_tree(&comments, comment, &post_author));
                 }
             }
+
+            write_json_atomic(&output_file_path, &new_post)?;
+            written += 1;
             pb.inc(1);
-
-            let mut output_file_path = convert_options.output_path.clone();
-
-            output_file_path.push(new_post_id);
-            output_file_path.set_extension("json");
-
-            if !output_file_path.exists() || convert_options.overwrite_existing {
-                let json_data = serde_json::to_string_pretty(&new_post).unwrap();
-                let mut file = File::create(output_file_path).unwrap();
-                file.write_all(json_data.as_bytes()).unwrap();
-            } else {
-                info!("Skipping {}", output_file_path.display());
-            }
         }
+
+        pb.finish();
+        info!("Done: {} written, {} skipped existing", written, skipped);
     }
 
+    Ok(())
+}
+
+fn write_json_atomic(path: &Path, post: &RedditPostArchive) -> std::io::Result<()> {
+    let json_data = serde_json::to_string_pretty(post)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    let tmp_path = path.with_extension("json.tmp");
+    {
+        let mut file = File::create(&tmp_path)?;
+        file.write_all(json_data.as_bytes())?;
+        file.sync_all()?;
+    }
+    fs::rename(&tmp_path, path)?;
     Ok(())
 }
 
 fn build_comment_tree(
     comments: &HashMap<String, Vec<RedditComment>>,
     comment: &RedditComment,
+    post_author: &str,
 ) -> RedditCommentArchive {
+    let is_submitter = comment.is_submitter.unwrap_or_else(|| {
+        comment.author != "[deleted]"
+            && comment.author != "[removed]"
+            && comment.author == post_author
+    });
     let mut archived = RedditCommentArchive {
         author: comment.author.to_owned(),
         id: comment.id.to_owned(),
         score: comment.score,
         subreddit: comment.subreddit.to_owned(),
         author_flair: comment.author_flair_text.to_owned(),
-        submission: comment.link_id.to_owned(), // or new_post_id if passed separately
-        stickied: false,
+        submission: comment.link_id.to_owned(),
+        stickied: comment.stickied,
         body: comment.body.to_owned(),
-        is_submitter: false,
+        is_submitter,
         distinguished: comment.distinguished.to_owned(),
-        created_utc: comment.created_utc as f64,
+        created_utc: comment.created_utc,
         parent_id: comment.parent_id.to_owned(),
         replies: Vec::new(),
     };
 
     if let Some(children) = comments.get(&comment.id) {
         for child in children {
-            archived.replies.push(build_comment_tree(comments, child));
+            archived
+                .replies
+                .push(build_comment_tree(comments, child, post_author));
         }
     }
 
     archived
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_minimal_arctic_shift_post_and_comment() {
+        let post_line = r#"{"id":"abc12","author":"alice","created_utc":1700000000,"permalink":"/r/test/comments/abc12/hi/","title":"Hi","selftext":"Body","url":"https://example.com","score":5,"num_comments":1,"over_18":true,"spoiler":false,"stickied":false,"locked":true}"#;
+        let post: RedditPost = serde_json::from_str(post_line).unwrap();
+        assert_eq!(post.id, "abc12");
+        assert_eq!(post.locked, Some(true));
+
+        let comment_line = r#"{"id":"c1","author":"alice","body":"op reply","created_utc":1700000010,"link_id":"t3_abc12","parent_id":"t3_abc12","score":2,"subreddit":"test"}"#;
+        let comment: RedditComment = serde_json::from_str(comment_line).unwrap();
+        let mut map = HashMap::new();
+        map.insert("abc12".to_string(), vec![comment]);
+        let tree = build_comment_tree(&map, &map["abc12"][0], &post.author);
+        assert!(tree.is_submitter);
+    }
 }
